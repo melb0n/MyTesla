@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Tesla TV</title>
+<style>
+  :root{
+    --bg:#0b0c0e; --card:#17191d; --card-hover:#22252b; --text:#f2f3f5; --muted:#8b909a; --accent:#e82127;
+  }
+  @media (prefers-color-scheme: light){
+    :root:not([data-theme="dark"]){ --bg:#f3f4f6; --card:#fff; --card-hover:#eceef1; --text:#14161a; --muted:#6a707b; }
+  }
+  :root[data-theme="light"]{ --bg:#f3f4f6; --card:#fff; --card-hover:#eceef1; --text:#14161a; --muted:#6a707b; }
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:24px 16px 48px}
+  .wrap{max-width:1100px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+  h1{font-size:28px;font-weight:700;letter-spacing:.02em}
+  h1 span{color:var(--accent)}
+  .clock{color:var(--muted);font-size:20px;font-variant-numeric:tabular-nums}
+  form.search{display:flex;gap:10px;margin-bottom:28px}
+  form.search input{flex:1;min-width:0;padding:18px 20px;font-size:20px;border-radius:14px;border:2px solid transparent;background:var(--card);color:var(--text)}
+  form.search input:focus{outline:none;border-color:var(--accent)}
+  button,.btn{font:inherit;cursor:pointer}
+  form.search button{padding:0 28px;font-size:20px;font-weight:600;border-radius:14px;border:0;background:var(--accent);color:#fff}
+  h2{font-size:14px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:26px 0 12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+  .tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:130px;padding:18px 10px;border-radius:18px;background:var(--card);color:var(--text);text-decoration:none;transition:background .15s,transform .1s}
+  .tile:hover{background:var(--card-hover)}
+  .tile:active{transform:scale(.97)}
+  .badge{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;font-size:26px;font-weight:800;color:#fff}
+  .name{font-size:17px;font-weight:600;text-align:center}
+  .rm{position:absolute;top:6px;right:6px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:18px;display:none}
+  body.editing .rm{display:block}
+  body.editing .tile{outline:2px dashed var(--muted)}
+  .bar{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
+  .bar button{padding:14px 22px;font-size:16px;border-radius:12px;border:1px solid var(--muted);background:transparent;color:var(--text)}
+  dialog{margin:auto;border:0;border-radius:18px;padding:24px;background:var(--card);color:var(--text);width:min(440px,92vw)}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog label{display:block;font-size:14px;color:var(--muted);margin:14px 0 6px}
+  dialog input{width:100%;padding:14px;font-size:18px;border-radius:10px;border:2px solid transparent;background:var(--bg);color:var(--text)}
+  dialog input:focus{outline:none;border-color:var(--accent)}
+  dialog .row{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+  dialog .row button{padding:12px 22px;font-size:16px;border-radius:10px;border:0}
+  .ok{background:var(--accent);color:#fff}
+  .cancel{background:var(--card-hover);color:var(--text)}
+  footer{margin-top:36px;color:var(--muted);font-size:14px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>My <span>Tesla</span> TV</h1>
+    <div class="clock" id="clock"></div>
+  </header>
+
+  <form class="search" id="search">
+    <input id="q" type="text" placeholder="Search the web or type a URL" autocomplete="off">
+    <button type="submit">Go</button>
+  </form>
+
+  <h2>Live</h2>
+  <div class="grid"><a class="tile" href="iptv.html"><div class="badge" style="background:var(--accent)">▶</div><div class="name">Live TV (IPTV)</div></a></div>
+  <h2>Video</h2>
+  <div class="grid" id="video"></div>
+  <h2>Music &amp; Live</h2>
+  <div class="grid" id="music"></div>
+  <h2>My links</h2>
+  <div class="grid" id="custom"></div>
+
+  <div class="bar">
+    <button id="add">+ Add site</button>
+    <button id="edit">Edit tiles</button>
+    <button id="reset">Reset</button>
+  </div>
+
+  <footer>Tip: open this page in your Tesla's browser and bookmark it. Video playback in the car is only available while parked.</footer>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="addForm">
+    <h3>Add a site</h3>
+    <label for="n">Name</label><input id="n" required maxlength="20">
+    <label for="u">URL</label><input id="u" required placeholder="example.com">
+    <div class="row"><button type="button" class="cancel" id="cancel">Cancel</button><button class="ok" type="submit">Add</button></div>
+  </form>
+</dialog>
+
+<script>
+const DEFAULTS = {
+  video: [
+    {n:"YouTube",u:"https://www.youtube.com/tv",c:"#ff0000"},
+    {n:"Netflix",u:"https://www.netflix.com",c:"#e50914"},
+    {n:"Disney+",u:"https://www.disneyplus.com",c:"#113ccf"},
+    {n:"Hulu",u:"https://www.hulu.com",c:"#1ab26b"},
+    {n:"Max",u:"https://www.max.com",c:"#5822b4"},
+    {n:"Prime Video",u:"https://www.primevideo.com",c:"#00a8e1"},
+    {n:"Apple TV+",u:"https://tv.apple.com",c:"#555"},
+    {n:"Peacock",u:"https://www.peacocktv.com",c:"#222"},
+    {n:"Paramount+",u:"https://www.paramountplus.com",c:"#0064ff"},
+    {n:"Tubi",u:"https://tubitv.com",c:"#fa382f"},
+    {n:"Pluto TV",u:"https://pluto.tv",c:"#2d2d6e"},
+    {n:"Plex",u:"https://app.plex.tv",c:"#cc7b19"}
+  ],
+  music: [
+    {n:"Twitch",u:"https://www.twitch.tv",c:"#9146ff"},
+    {n:"Spotify",u:"https://open.spotify.com",c:"#1db954"},
+    {n:"YouTube Music",u:"https://music.youtube.com",c:"#ff0000"},
+    {n:"SoundCloud",u:"https://soundcloud.com",c:"#ff5500"}
+  ],
+  custom: []
+};
+const KEY="myteslatv.v1";
+let data;
+try{ data = JSON.parse(localStorage.getItem(KEY)) }catch(e){}
+if(!data||!data.custom) data = JSON.parse(JSON.stringify(DEFAULTS));
+const save=()=>{ try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){} };
+
+function colorFor(s){ let h=0; for(const ch of s) h=(h*31+ch.charCodeAt(0))%360; return `hsl(${h} 55% 45%)`; }
+function render(){
+  for(const sec of ["video","music","custom"]){
+    const el=document.getElementById(sec); el.innerHTML="";
+    data[sec].forEach((t,i)=>{
+      const a=document.createElement("a"); a.className="tile"; a.href=t.u;
+      const b=document.createElement("div"); b.className="badge"; b.style.background=t.c||colorFor(t.n); b.textContent=t.n[0].toUpperCase();
+      const nm=document.createElement("div"); nm.className="name"; nm.textContent=t.n;
+      const rm=document.createElement("button"); rm.className="rm"; rm.textContent="×"; rm.setAttribute("aria-label","Remove "+t.n);
+      rm.onclick=e=>{e.preventDefault();e.stopPropagation();data[sec].splice(i,1);save();render();};
+      a.append(b,nm,rm); el.append(a);
+    });
+    el.previousElementSibling.style.display = (sec==="custom" && !data.custom.length) ? "none":"";
+  }
+}
+render();
+
+document.getElementById("search").onsubmit=e=>{
+  e.preventDefault();
+  const v=document.getElementById("q").value.trim(); if(!v) return;
+  location.href = /^(https?:\/\/)?[^\s]+\.[a-z]{2,}(\/\S*)?$/i.test(v) ? (/^https?:/i.test(v)?v:"https://"+v)
+    : "https://www.google.com/search?q="+encodeURIComponent(v);
+};
+const dlg=document.getElementById("dlg");
+document.getElementById("add").onclick=()=>{document.getElementById("addForm").reset();dlg.showModal();};
+document.getElementById("cancel").onclick=()=>dlg.close();
+document.getElementById("addForm").onsubmit=()=>{
+  let u=document.getElementById("u").value.trim(); if(!/^https?:\/\//i.test(u)) u="https://"+u;
+  data.custom.push({n:document.getElementById("n").value.trim(),u}); save(); render();
+};
+document.getElementById("edit").onclick=()=>document.body.classList.toggle("editing");
+document.getElementById("reset").onclick=()=>{ if(confirm("Reset all tiles to defaults?")){data=JSON.parse(JSON.stringify(DEFAULTS));save();render();} };
+const clock=()=>document.getElementById("clock").textContent=new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+clock(); setInterval(clock,15000);
+</script>
+</body>
+</html>

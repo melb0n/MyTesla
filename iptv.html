@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Tesla TV – Live</title>
+<style>
+  :root{--bg:#0b0c0e;--card:#17191d;--hover:#22252b;--text:#f2f3f5;--muted:#8b909a;--accent:#e82127}
+  @media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f3f4f6;--card:#fff;--hover:#eceef1;--text:#14161a;--muted:#6a707b}}
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
+  header a.home{color:var(--text);text-decoration:none;font-size:20px;font-weight:700;padding:8px 12px;border-radius:10px;background:var(--card)}
+  header h1{font-size:20px;flex:1}
+  button{font:inherit;cursor:pointer;color:var(--text)}
+  .b{padding:10px 16px;font-size:16px;border-radius:10px;border:0;background:var(--card)}
+  .b:hover{background:var(--hover)}
+  .b.on{background:var(--accent);color:#fff}
+  main{flex:1;display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:12px;padding:0 14px 14px;min-height:0}
+  @media (max-width:760px){main{grid-template-columns:1fr;grid-template-rows:auto 1fr}}
+  aside{display:flex;flex-direction:column;min-height:0;background:var(--card);border-radius:14px;overflow:hidden}
+  .tools{display:flex;gap:8px;padding:10px}
+  .tools input,.tools select{min-width:0;flex:1;padding:12px;font-size:16px;border-radius:10px;border:2px solid transparent;background:var(--bg);color:var(--text)}
+  .tools input:focus{outline:none;border-color:var(--accent)}
+  #list{overflow:auto;flex:1}
+  .ch{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--bg);cursor:pointer;min-height:64px}
+  .ch:hover{background:var(--hover)}
+  .ch.cur{background:var(--hover);box-shadow:inset 4px 0 var(--accent)}
+  .logo{width:44px;height:44px;border-radius:8px;background:var(--bg);object-fit:contain;flex:none;display:grid;place-items:center;font-weight:700;color:var(--muted)}
+  .meta{min-width:0;flex:1}
+  .nm{font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .now{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .star{background:none;border:0;font-size:24px;color:var(--muted);padding:6px}
+  .star.on{color:#f5b301}
+  .stage{display:flex;flex-direction:column;min-height:0;gap:10px}
+  .vwrap{position:relative;background:#000;border-radius:14px;overflow:hidden;flex:1;min-height:200px}
+  video{width:100%;height:100%;background:#000}
+  #msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ddd;font-size:18px;pointer-events:none;white-space:pre-line}
+  .info{background:var(--card);border-radius:14px;padding:12px 16px}
+  .info .t{font-size:20px;font-weight:700}
+  .info .p{color:var(--muted);margin-top:4px;font-size:15px}
+  .ctrl{display:flex;gap:8px;flex-wrap:wrap}
+  dialog{margin:auto;border:0;border-radius:18px;padding:22px;background:var(--card);color:var(--text);width:min(560px,94vw)}
+  dialog::backdrop{background:rgba(0,0,0,.65)}
+  dialog h3{margin-bottom:6px}
+  dialog label{display:block;font-size:14px;color:var(--muted);margin:14px 0 6px}
+  dialog input[type=text],dialog input[type=url],dialog input[type=password],dialog select,dialog textarea{width:100%;padding:12px;font-size:16px;border-radius:10px;border:2px solid transparent;background:var(--bg);color:var(--text);font-family:inherit}
+  dialog textarea{min-height:90px}
+  dialog small{display:block;color:var(--muted);margin-top:4px;line-height:1.4}
+  .row{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+  .ok{background:var(--accent)!important;color:#fff}
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="index.html">‹ Home</a>
+  <h1>Live TV</h1>
+  <div class="ctrl">
+    <button class="b" id="prev">▲ Ch</button>
+    <button class="b" id="next">▼ Ch</button>
+    <button class="b" id="fav">★ Favorite</button>
+    <button class="b" id="fs">⛶ Full</button>
+    <button class="b" id="settings">⚙ Settings</button>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search channels">
+      <select id="grp"><option value="">All</option></select>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <section class="stage">
+    <div class="vwrap"><video id="v" controls autoplay playsinline></video><div id="msg">Open ⚙ Settings and add a playlist (M3U / M3U8 URL or file).</div></div>
+    <div class="info"><div class="t" id="title">–</div><div class="p" id="prog"></div></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h3>Settings</h3>
+    <label for="pl">Playlist URLs (one per line)</label>
+    <textarea id="pl" placeholder="https://example.com/playlist.m3u"></textarea>
+    <label for="file">…or load a local M3U file</label>
+    <input id="file" type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/vnd.apple.mpegurl">
+    <small>Only use playlists you have the right to watch.</small>
+
+    <label for="epg">EPG (XMLTV) URL, optional</label>
+    <input id="epg" type="url" placeholder="https://example.com/epg.xml or .xml.gz">
+    <small>Channels are matched by their <code>tvg-id</code>.</small>
+
+    <label for="proxy">Proxy URL, optional (your Cloudflare Worker)</label>
+    <input id="proxy" type="url" placeholder="https://tesla-proxy.yourname.workers.dev">
+    <label for="key">Proxy key, optional</label>
+    <input id="key" type="password" autocomplete="off">
+    <label for="mode">Use proxy</label>
+    <select id="mode">
+      <option value="auto">Auto (http streams, and as fallback on errors)</option>
+      <option value="always">Always</option>
+      <option value="never">Never</option>
+    </select>
+    <div class="row">
+      <button type="button" class="b" id="clear">Clear data</button>
+      <button type="button" class="b" id="cancel">Cancel</button>
+      <button class="b ok" type="submit">Save &amp; load</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const KEY="myteslatv.iptv.v1";
+const S = Object.assign({playlists:[],epg:"",proxy:"",key:"",mode:"auto",favs:[],last:"",text:""}, (()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}})());
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+let channels=[], shown=[], cur=null, hls=null, epg={}, triedProxy=false;
+
+/* ---------- proxy helpers ---------- */
+function proxied(u){
+  if(!S.proxy) return u;
+  return S.proxy.replace(/\/+$/,"")+"/?"+(S.key?"key="+encodeURIComponent(S.key)+"&":"")+"url="+encodeURIComponent(u);
+}
+function wantProxy(u){
+  if(!S.proxy||S.mode==="never") return false;
+  if(S.mode==="always") return true;
+  return location.protocol==="https:" && /^http:/i.test(u);
+}
+async function fetchSmart(u, asBuf){
+  const get=async url=>{const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status);return asBuf?r.arrayBuffer():r.text();};
+  if(wantProxy(u)) return get(proxied(u));
+  try{ return await get(u); }
+  catch(e){ if(S.proxy&&S.mode!=="never") return get(proxied(u)); throw e; }
+}
+
+/* ---------- M3U parsing ---------- */
+function parseM3U(t){
+  const out=[]; let meta=null;
+  for(const raw of t.split(/\r?\n/)){
+    const l=raw.trim(); if(!l) continue;
+    if(l.startsWith("#EXTINF")){
+      const attr=k=>{const m=l.match(new RegExp(k+'="([^"]*)"','i'));return m?m[1]:"";};
+      meta={id:attr("tvg-id"),logo:attr("tvg-logo"),group:attr("group-title"),name:attr("tvg-name")||(l.split(",").slice(1).join(",").trim())};
+      const nm=l.split(",").slice(1).join(",").trim(); if(nm) meta.name=nm;
+    } else if(!l.startsWith("#") && /^https?:\/\//i.test(l)){
+      out.push(Object.assign({name:l,id:"",logo:"",group:""},meta||{},{url:l})); meta=null;
+    }
+  }
+  return out;
+}
+
+/* ---------- EPG (XMLTV) ---------- */
+function xmlTime(s){ // 20240101120000 +0000
+  const m=s.match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?\s*([+-]\d{4})?/); if(!m) return 0;
+  let t=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0));
+  if(m[7]){const sg=m[7][0]==="-"?-1:1;t-=sg*((+m[7].slice(1,3))*60+(+m[7].slice(3,5)))*60000;}
+  return t;
+}
+const unesc=s=>s.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+async function loadEPG(){
+  epg={}; if(!S.epg) return;
+  try{
+    let buf=await fetchSmart(S.epg,true), u8=new Uint8Array(buf), text;
+    if(u8[0]===0x1f&&u8[1]===0x8b){
+      const ds=new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip")));
+      text=await ds.text();
+    } else text=new TextDecoder().decode(u8);
+    const now=Date.now(), horizon=now+36*3600e3;
+    const re=/<programme\s+([^>]*)>([\s\S]*?)<\/programme>/g; let m;
+    while((m=re.exec(text))){
+      const a=m[1];
+      const st=xmlTime((a.match(/start="([^"]+)"/)||[])[1]||""), en=xmlTime((a.match(/stop="([^"]+)"/)||[])[1]||"");
+      if(!en||en<now||st>horizon) continue;
+      const ch=(a.match(/channel="([^"]+)"/)||[])[1]; if(!ch) continue;
+      const ti=(m[2].match(/<title[^>]*>([\s\S]*?)<\/title>/)||[])[1]||"";
+      const de=(m[2].match(/<desc[^>]*>([\s\S]*?)<\/desc>/)||[])[1]||"";
+      (epg[ch]=epg[ch]||[]).push({st,en,t:unesc(ti),d:unesc(de)});
+    }
+    for(const k in epg) epg[k].sort((x,y)=>x.st-y.st);
+  }catch(e){ console.warn("EPG failed",e); }
+  renderList(); showInfo();
+}
+function nowNext(c){
+  const p=epg[c&&c.id]; if(!p) return {};
+  const now=Date.now(); const i=p.findIndex(x=>x.st<=now&&x.en>now);
+  return i>=0?{now:p[i],next:p[i+1]}:{next:p.find(x=>x.st>now)};
+}
+const hm=t=>new Date(t).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+
+/* ---------- UI ---------- */
+function renderList(){
+  const q=$("q").value.toLowerCase(), g=$("grp").value;
+  shown=channels.filter(c=>(!g||(g==="★ Favorites"?S.favs.includes(c.url):c.group===g))&&(!q||c.name.toLowerCase().includes(q)));
+  const el=$("list"); el.innerHTML="";
+  const frag=document.createDocumentFragment();
+  shown.slice(0,800).forEach(c=>{
+    const d=document.createElement("div"); d.className="ch"+(cur&&cur.url===c.url?" cur":"");
+    let logo;
+    if(c.logo){logo=document.createElement("img");logo.src=c.logo;logo.loading="lazy";logo.referrerPolicy="no-referrer";logo.onerror=()=>{logo.replaceWith(ph())};}
+    else logo=ph();
+    function ph(){const p=document.createElement("div");p.className="logo";p.textContent=(c.name[0]||"?").toUpperCase();return p;}
+    if(logo.tagName==="IMG") logo.className="logo";
+    const m=document.createElement("div"); m.className="meta";
+    const n=document.createElement("div"); n.className="nm"; n.textContent=c.name;
+    const w=document.createElement("div"); w.className="now"; w.textContent=(nowNext(c).now||{}).t||c.group||"";
+    m.append(n,w);
+    const s=document.createElement("button"); s.className="star"+(S.favs.includes(c.url)?" on":""); s.textContent="★"; s.setAttribute("aria-label","Favorite");
+    s.onclick=e=>{e.stopPropagation();toggleFav(c);};
+    d.append(logo,m,s); d.onclick=()=>play(c); frag.append(d);
+  });
+  el.append(frag);
+  if(!shown.length) el.innerHTML='<div class="now" style="padding:16px">No channels.</div>';
+}
+function buildGroups(){
+  const sel=$("grp"), v=sel.value; sel.innerHTML='<option value="">All</option><option>★ Favorites</option>';
+  [...new Set(channels.map(c=>c.group).filter(Boolean))].sort().forEach(g=>{const o=document.createElement("option");o.textContent=g;sel.append(o);});
+  sel.value=v;
+}
+function toggleFav(c){
+  const i=S.favs.indexOf(c.url); i<0?S.favs.push(c.url):S.favs.splice(i,1); save(); renderList(); favBtn();
+}
+function favBtn(){ $("fav").classList.toggle("on",!!cur&&S.favs.includes(cur.url)); }
+function showInfo(){
+  if(!cur){return;}
+  $("title").textContent=cur.name;
+  const {now,next}=nowNext(cur);
+  $("prog").textContent = now ? `Now: ${now.t} (${hm(now.st)}–${hm(now.en)})`+(next?`   ·   Next: ${next.t} at ${hm(next.st)}`:"") : (next?`Next: ${next.t} at ${hm(next.st)}`:cur.group||"");
+}
+function msg(t){ $("msg").textContent=t||""; $("msg").style.display=t?"grid":"none"; }
+
+/* ---------- playback ---------- */
+function stop(){ if(hls){hls.destroy();hls=null;} const v=$("v"); v.removeAttribute("src"); v.load(); }
+function play(c, viaProxy){
+  cur=c; S.last=c.url; save(); triedProxy=!!viaProxy; stop();
+  const url = (viaProxy||wantProxy(c.url)) ? proxied(c.url) : c.url;
+  if(viaProxy||wantProxy(c.url)) triedProxy=true;
+  msg("Loading "+c.name+"…"); showInfo(); renderList(); favBtn();
+  const v=$("v"), isHls=/\.m3u8(\?|$)/i.test(c.url)||!/\.(mp4|webm|mkv|ogg)(\?|$)/i.test(c.url);
+  const fail=why=>{
+    if(!triedProxy&&S.proxy&&S.mode!=="never"){ msg("Retrying via proxy…"); return play(c,true); }
+    msg("Can't play this channel.\n"+why);
+  };
+  if(isHls && window.Hls && Hls.isSupported()){
+    hls=new Hls({lowLatencyMode:false,maxBufferLength:30});
+    hls.on(Hls.Events.MANIFEST_PARSED,()=>{msg("");v.play().catch(()=>{});});
+    hls.on(Hls.Events.ERROR,(e,d)=>{ if(d.fatal) fail(d.details||"stream error"); });
+    hls.loadSource(url); hls.attachMedia(v);
+  } else {
+    v.src=url; v.onloadeddata=()=>msg(""); v.onerror=()=>fail("Unsupported format or blocked by the server.");
+    v.play().catch(()=>{});
+  }
+}
+$("v").addEventListener("playing",()=>msg(""));
+function step(d){
+  if(!shown.length) return;
+  let i=shown.findIndex(c=>cur&&c.url===cur.url); i=(i+d+shown.length)%shown.length; play(shown[i]);
+  const el=$("list").children[i]; el&&el.scrollIntoView({block:"nearest"});
+}
+$("prev").onclick=()=>step(-1); $("next").onclick=()=>step(1);
+$("fav").onclick=()=>cur&&toggleFav(cur);
+$("fs").onclick=()=>{const w=document.querySelector(".vwrap"); (document.fullscreenElement?document.exitFullscreen():(w.requestFullscreen||w.webkitRequestFullscreen).call(w)); };
+$("q").oninput=renderList; $("grp").onchange=renderList;
+document.addEventListener("keydown",e=>{ if(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA") return; if(e.key==="ArrowUp")step(-1); if(e.key==="ArrowDown")step(1); });
+
+/* ---------- loading channels ---------- */
+async function loadAll(){
+  msg("Loading playlists…"); let all=[];
+  if(S.text) all=all.concat(parseM3U(S.text));
+  for(const u of S.playlists){
+    try{ all=all.concat(parseM3U(await fetchSmart(u))); }catch(e){ console.warn("playlist failed",u,e); msg("Couldn't load "+u+"\n"+e.message+(S.proxy?"":"\nTip: set up the proxy in Settings.")); }
+  }
+  const seen=new Set(); channels=all.filter(c=>!seen.has(c.url)&&seen.add(c.url));
+  buildGroups(); renderList();
+  if(channels.length){
+    msg(""); const last=channels.find(c=>c.url===S.last);
+    $("title").textContent=`${channels.length} channels`; $("prog").textContent="Pick a channel to start.";
+    msg("Pick a channel"); if(last){cur=last;showInfo();renderList();}
+  } else if(!S.playlists.length&&!S.text) msg("Open ⚙ Settings and add a playlist (M3U / M3U8 URL or file).");
+  loadEPG();
+}
+
+/* ---------- settings dialog ---------- */
+const dlg=$("dlg"); let pendingText="";
+$("settings").onclick=()=>{
+  $("pl").value=S.playlists.join("\n"); $("epg").value=S.epg; $("proxy").value=S.proxy; $("key").value=S.key; $("mode").value=S.mode; $("file").value=""; pendingText=S.text; dlg.showModal();
+};
+$("cancel").onclick=()=>dlg.close();
+$("file").onchange=async e=>{const f=e.target.files[0]; if(f) pendingText=await f.text();};
+$("clear").onclick=()=>{ if(confirm("Remove playlists, EPG, proxy settings and favorites?")){ try{localStorage.removeItem(KEY)}catch(e){} location.reload(); } };
+$("form").onsubmit=()=>{
+  S.playlists=$("pl").value.split(/\s+/).map(s=>s.trim()).filter(Boolean);
+  S.epg=$("epg").value.trim(); S.proxy=$("proxy").value.trim(); S.key=$("key").value; S.mode=$("mode").value; S.text=pendingText;
+  save(); loadAll();
+};
+setInterval(()=>{renderList();showInfo();},60000);
+loadAll();
+</script>
+</body>
+</html>
