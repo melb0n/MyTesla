@@ -186,6 +186,7 @@
       <option value="always">Always</option>
       <option value="never">Never</option>
     </select>
+    <label style="display:flex;gap:10px;align-items:center;margin-top:16px;color:var(--text)"><input type="checkbox" id="hevc" style="width:auto"> Hide 4K / HEVC channels (this browser can't play them)</label>
     <div class="row">
       <button type="button" class="b" id="clear">Clear data</button>
       <button type="button" class="b" id="cancel">Cancel</button>
@@ -388,7 +389,12 @@ function play(c, mode, tried, log){
   const fail=async detail=>{
     if(done) return; done=true;
     log.push(`[${mode==="proxy"?"via proxy":"direct"}] ${detail}`);
+    const hevc=/HEVC|H\.?265/i.test(detail);   // a codec problem: retrying another route can't help
     const alt=mode==="proxy"?"direct":"proxy";
+    if(hevc){
+      msg(`Can't play ${c.name}: it uses HEVC (H.265) video, which this browser can't decode.\n\nTry the FHD / HD version of this channel instead (names without "4K"), or turn on "Hide 4K / HEVC channels" in ⚙ Settings.\n\n${log.join("\n")}`,true);
+      return;
+    }
     if(!tried.includes(alt)&&(alt==="proxy"?canProxy:canDirect)){
       msg(`Failed ${mode==="proxy"?"via proxy":"direct"}. Retrying ${alt==="proxy"?"via proxy":"without proxy"}…\n${detail}`,true);
       return play(c,alt,tried,log);
@@ -454,7 +460,8 @@ async function loadAll(){
   for(const u of S.playlists){
     try{ all=all.concat(parseM3U(await fetchSmart(u))); }catch(e){ console.warn("playlist failed",u,e); msg("Couldn't load "+u+"\n"+e.message+(S.proxy?"":"\nTip: set up the proxy in Settings.")); }
   }
-  const seen=new Set(); channels=all.filter(c=>!seen.has(c.url)&&seen.add(c.url));
+  const seen=new Set(); const hevcName=c=>/\b(4k|uhd|hevc|h\.?265)\b/i.test(c.name);
+  channels=all.filter(c=>!seen.has(c.url)&&seen.add(c.url)&&!(S.hideHevc&&hevcName(c)));
   buildGroups(); renderList();
   if(channels.length){
     msg(""); const last=channels.find(c=>c.url===S.last);
@@ -535,14 +542,14 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("guide-ov").hid
 /* ---------- settings dialog ---------- */
 const dlg=$("dlg"); let pendingText="";
 $("settings").onclick=()=>{
-  $("pl").value=S.playlists.join("\n"); $("epg").value=S.epg; $("proxy").value=S.proxy; $("key").value=S.key; $("mode").value=S.mode; $("file").value=""; pendingText=S.text; dlg.showModal();
+  $("pl").value=S.playlists.join("\n"); $("epg").value=S.epg; $("proxy").value=S.proxy; $("key").value=S.key; $("mode").value=S.mode; $("hevc").checked=!!S.hideHevc; $("file").value=""; pendingText=S.text; dlg.showModal();
 };
 $("cancel").onclick=()=>dlg.close();
 $("file").onchange=async e=>{const f=e.target.files[0]; if(f) pendingText=await f.text();};
 $("clear").onclick=()=>{ if(confirm("Remove playlists, EPG, proxy settings and favorites?")){ try{localStorage.removeItem(KEY)}catch(e){} location.reload(); } };
 $("form").onsubmit=()=>{
   S.playlists=$("pl").value.split(/\s+/).map(s=>s.trim()).filter(Boolean);
-  S.epg=$("epg").value.trim(); S.proxy=$("proxy").value.trim(); S.key=$("key").value; S.mode=$("mode").value; S.text=pendingText;
+  S.epg=$("epg").value.trim(); S.proxy=$("proxy").value.trim(); S.key=$("key").value; S.mode=$("mode").value; S.hideHevc=$("hevc").checked; S.text=pendingText;
   save(); loadAll();
 };
 setInterval(()=>{renderList();showInfo();},60000);
