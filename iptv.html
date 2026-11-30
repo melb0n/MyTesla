@@ -286,11 +286,20 @@ function play(c, mode, tried, log){
     msg("Can't play "+c.name+".\n\n"+log.join("\n")+"\n\nStream: "+c.url.replace(/(username|password)=[^&]*/gi,"$1=***"),true);
   };
   if(isHls && window.Hls && Hls.isSupported()){
-    hls=new Hls({lowLatencyMode:false,maxBufferLength:30});
+    hls=new Hls({
+      lowLatencyMode:false,
+      liveSyncDurationCount:6,        // stay further behind the live edge = more cushion
+      liveMaxLatencyDurationCount:16,
+      maxBufferLength:60, maxMaxBufferLength:90, backBufferLength:30,
+      maxBufferHole:0.5, nudgeMaxRetry:10,
+      manifestLoadingMaxRetry:4, levelLoadingMaxRetry:6, fragLoadingMaxRetry:6,
+      fragLoadingRetryDelay:500, startFragPrefetch:true
+    });
     hls.on(Hls.Events.MANIFEST_PARSED,()=>{msg("");v.play().catch(()=>{});});
     const rec={net:0,media:0};
     hls.on(Hls.Events.ERROR,async (e,d)=>{
       dbg(`${d.fatal?"FATAL ":""}${d.type}/${d.details}${d.response&&d.response.code!==undefined?" HTTP "+d.response.code:""}`);
+      if(d.details==="bufferStalledError"){ setTimeout(()=>{ if(v.paused && cur===c) v.play().catch(()=>{}); },1500); }
       if(!d.fatal||done) return;
       // Try to recover from transient problems before giving up.
       if(d.type===Hls.ErrorTypes.NETWORK_ERROR && rec.net++<4 && d.details!=="manifestLoadError"){ dbg("network hiccup, restarting load ("+rec.net+"/4)"); hls.startLoad(); return; }
