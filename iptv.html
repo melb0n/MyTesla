@@ -458,7 +458,7 @@ function dbg(t){ lg(t); const e=$("dbg"); if(e) e.textContent=new Date().toLocal
   const v=$("v"); lg("video: "+ev+(ev==="error"&&v.error?` code=${v.error.code} ${v.error.message||""}`:""));
 }));
 /* Who paused the video? Log script-initiated pauses and auto-resume unexpected ones. */
-let lastUser=0, resumes=0;
+let lastUser=-1e9, resumes=0;
 ["pointerdown","keydown","touchstart"].forEach(ev=>document.addEventListener(ev,()=>{lastUser=performance.now();},true));
 { const v=$("v"), orig=v.pause.bind(v);
   v.pause=function(){ lg("pause() called from script: "+(new Error().stack||"").split("\n").slice(2,4).map(s=>s.trim()).join(" <- ")); return orig(); }; }
