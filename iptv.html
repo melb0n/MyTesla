@@ -283,7 +283,7 @@ function play(c, mode, tried, log){
       return play(c,alt,tried,log);
     }
     if(!canDirect&&mode==="proxy") log.push("[direct] skipped: this page is https and the stream is http (blocked as mixed content)");
-    msg("Can't play "+c.name+".\n\n"+log.join("\n")+"\n\nStream: "+c.url.replace(/(username|password)=[^&]*/gi,"$1=***"),true);
+    msg("Can't play "+c.name+".\n\n"+log.join("\n")+"\n\nStream: "+c.url.replace(/(username|password)=[^&]*/gi,"$1=***").replace(/\/(live|movie|series|timeshift)\/[^/]+\/[^/]+\//i,"/$1/***/***/"),true);
   };
   if(isHls && window.Hls && Hls.isSupported()){
     hls=new Hls({
