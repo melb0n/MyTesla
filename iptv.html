@@ -386,7 +386,7 @@ function play(c, mode, tried, log){
   cur=c; S.last=c.url; save(); stop();
   const canProxy=!!S.proxy&&S.mode!=="never";
   const canDirect=!(location.protocol==="https:"&&/^http:/i.test(c.url)); // https pages can't load http streams directly
-  if(!mode){ stallN=0; mode=(wantProxy(c.url)||(!canDirect&&canProxy))?"proxy":"direct"; }
+  if(!mode){ stallN=0; resumes=0; mode=(wantProxy(c.url)||(!canDirect&&canProxy))?"proxy":"direct"; }
   lastMode=mode;
   tried=tried.concat(mode);
   const url=mode==="proxy"?proxied(c.url):c.url;
@@ -454,9 +454,24 @@ function lg(t){   // log only (high-frequency events)
   const w=$("dlogw"); if(w&&!w.hidden){ const p=$("dlog"); p.textContent=LOG.join("\n"); p.scrollTop=p.scrollHeight; }
 }
 function dbg(t){ lg(t); const e=$("dbg"); if(e) e.textContent=new Date().toLocaleTimeString()+"  "+t; console.log("[tv]",t); }
-["play","pause","waiting","stalled","canplay","seeking","seeked","ended","emptied","error"].forEach(ev=>$("v").addEventListener(ev,()=>{
+["play","playing","pause","waiting","stalled","canplay","seeking","seeked","ended","emptied","volumechange","error"].forEach(ev=>$("v").addEventListener(ev,()=>{
   const v=$("v"); lg("video: "+ev+(ev==="error"&&v.error?` code=${v.error.code} ${v.error.message||""}`:""));
 }));
+/* Who paused the video? Log script-initiated pauses and auto-resume unexpected ones. */
+let lastUser=0, resumes=0;
+["pointerdown","keydown","touchstart"].forEach(ev=>document.addEventListener(ev,()=>{lastUser=performance.now();},true));
+{ const v=$("v"), orig=v.pause.bind(v);
+  v.pause=function(){ lg("pause() called from script: "+(new Error().stack||"").split("\n").slice(2,4).map(s=>s.trim()).join(" <- ")); return orig(); }; }
+document.addEventListener("visibilitychange",()=>lg("page is now "+document.visibilityState));
+window.addEventListener("blur",()=>lg("window lost focus")); window.addEventListener("focus",()=>lg("window focused"));
+$("v").addEventListener("pause",()=>{
+  const v=$("v"), byUser=performance.now()-lastUser<1500;
+  lg("pause event: "+(byUser?"right after your click/key, treated as manual":"NOT caused by a click or key"));
+  if(!byUser && !v.ended && cur && resumes<4 && parseFloat(bufAhead())>0.5){
+    resumes++; lg(`auto-resuming (${resumes}/4)`);
+    setTimeout(()=>v.play().catch(e=>lg("resume failed: "+(e&&e.name)+" "+(e&&e.message))),300);
+  }
+});
 $("logbtn").onclick=()=>{ const w=$("dlogw"); w.hidden=!w.hidden; if(!w.hidden){ $("dlog").textContent=LOG.join("\n"); $("dlog").scrollTop=$("dlog").scrollHeight; } };
 $("logcopy").onclick=async()=>{
   const txt=LOG.join("\n");
