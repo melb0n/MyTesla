@@ -424,8 +424,12 @@ function play(c, mode, tried, log){
       msg(""); v.play().catch(()=>{});
     });
     hls.on(Hls.Events.LEVEL_LOADED,(e,d)=>{ const x=d.details; lg(`playlist: ${x.fragments.length} segs, live=${x.live}, target ${x.targetduration}s, seq ${x.startSN}-${x.endSN}`); });
-    hls.on(Hls.Events.FRAG_LOADED,(e,d)=>{ const s=d.stats||{}, ms=Math.round((s.loading&&s.loading.end-s.loading.start)||0), kb=Math.round((s.total||s.loaded||0)/1024);
-      lg(`seg ${d.frag.sn}: ${d.frag.duration.toFixed(1)}s of video, downloaded in ${ms}ms, ${kb}KB${ms>d.frag.duration*1000?"  <-- SLOWER THAN REAL TIME":""}`); });
+    hls.on(Hls.Events.FRAG_LOADING,(e,d)=>{ d.frag._t0=performance.now(); lg(`seg ${d.frag.sn}: requesting`); });
+    hls.on(Hls.Events.FRAG_LOADED,(e,d)=>{
+      const ms=Math.round(performance.now()-(d.frag._t0||performance.now())), bytes=(d.payload&&d.payload.byteLength)||0, dur=d.frag.duration;
+      const mbps=ms>0?(bytes*8/1e6/(ms/1000)).toFixed(2):"?", rate=bytes&&dur?(bytes*8/1e6/dur).toFixed(2):"?";
+      lg(`seg ${d.frag.sn}: ${dur.toFixed(1)}s of video, ${(bytes/1048576).toFixed(2)}MB in ${(ms/1000).toFixed(1)}s = ${mbps} Mbit/s (stream needs ${rate} Mbit/s)${ms>dur*1000?"  <-- SLOWER THAN REAL TIME":""}`);
+    });
     hls.on(Hls.Events.FRAG_PARSING_INIT_SEGMENT,(e,d)=>{ lg("tracks: "+Object.keys(d.tracks||{}).map(k=>`${k}=${(d.tracks[k]&&d.tracks[k].container)||""};codec=${(d.tracks[k]&&d.tracks[k].codec)||"?"}`).join(", ")); });
     const rec={net:0,media:0};
     hls.on(Hls.Events.ERROR,async (e,d)=>{
@@ -466,7 +470,8 @@ document.addEventListener("visibilitychange",()=>lg("page is now "+document.visi
 window.addEventListener("blur",()=>lg("window lost focus")); window.addEventListener("focus",()=>lg("window focused"));
 $("v").addEventListener("pause",()=>{
   const v=$("v"), byUser=performance.now()-lastUser<1500;
-  lg("pause event: "+(byUser?"right after your click/key, treated as manual":"NOT caused by a click or key"));
+  const rg=[]; try{ for(let i=0;i<v.buffered.length;i++) rg.push(`${v.buffered.start(i).toFixed(1)}-${v.buffered.end(i).toFixed(1)}`); }catch(e){}
+  lg(`pause event: ${byUser?"right after your click/key, treated as manual":"NOT caused by a click or key"} | readyState=${v.readyState} networkState=${v.networkState} muted=${v.muted} vol=${v.volume.toFixed(2)} buffered=[${rg.join(", ")}] hidden=${document.hidden}`);
   if(!byUser && !v.ended && cur && resumes<4 && parseFloat(bufAhead())>0.5){
     resumes++; lg(`auto-resuming (${resumes}/4)`);
     setTimeout(()=>v.play().catch(e=>lg("resume failed: "+(e&&e.name)+" "+(e&&e.message))),300);
