@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playback probe</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:16px;background:#111;color:#eee}
+  video{width:100%;max-width:720px;background:#000;display:block;margin:12px 0}
+  button{font:inherit;padding:10px 16px;margin:0 8px 8px 0;border-radius:8px;border:0;background:#333;color:#fff;cursor:pointer}
+  pre{background:#1b1b1b;padding:10px;border-radius:8px;max-height:320px;overflow:auto;white-space:pre-wrap;font-size:13px}
+  p{max-width:720px;line-height:1.45;color:#bbb}
+</style>
+</head>
+<body>
+<h2>Playback probe</h2>
+<p>A bare video element with no other code. Press a button, let it play for 20 seconds, then press <b>Copy result</b>.
+Count the lines that say <b>PAUSE</b>. A line marked <b>(script)</b> means code called pause(); <b>(external)</b> means something outside the page did.</p>
+<button id="mp4">1. Plain MP4 (no streaming)</button>
+<button id="hls">2. HLS stream (hls.js)</button>
+<button id="hlsn">3. HLS stream, hls.js muted</button>
+<button id="copy">Copy result</button>
+<video id="v" controls playsinline></video>
+<pre id="out"></pre>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script>
+const v=document.getElementById("v"), out=document.getElementById("out"), t0=()=>performance.now();
+let start=0, scriptPause=false, hls=null, pauses=0;
+const log=s=>{ out.textContent+=`${((t0()-start)/1000).toFixed(1)}s [pos ${v.currentTime.toFixed(1)}] ${s}\n`; out.scrollTop=out.scrollHeight; };
+const orig=v.pause.bind(v);
+v.pause=function(){ scriptPause=true; log("script called pause()"); return orig(); };
+["play","playing","waiting","stalled","seeking","seeked","canplay","ended","error","volumechange"].forEach(e=>v.addEventListener(e,()=>log(e+(e==="error"&&v.error?" code "+v.error.code:""))));
+v.addEventListener("pause",()=>{ pauses++; log(`PAUSE #${pauses} ${scriptPause?"(script)":"(external)"} muted=${v.muted} ready=${v.readyState}`); scriptPause=false; });
+document.addEventListener("visibilitychange",()=>log("page "+document.visibilityState));
+function reset(muted){ if(hls){hls.destroy();hls=null;} v.removeAttribute("src"); v.load(); out.textContent=""; start=t0(); pauses=0; v.muted=!!muted; log(navigator.userAgent); }
+document.getElementById("mp4").onclick=()=>{ reset(false); v.src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"; v.loop=true; v.play().catch(e=>log("play failed: "+e.message)); };
+function runHls(muted){ reset(muted); v.loop=false; const u="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
+  if(window.Hls&&Hls.isSupported()){ hls=new Hls(); hls.on(Hls.Events.ERROR,(e,d)=>log(`hls ${d.fatal?"FATAL ":""}${d.type}/${d.details}`)); hls.loadSource(u); hls.attachMedia(v); hls.on(Hls.Events.MANIFEST_PARSED,()=>v.play().catch(e=>log("play failed: "+e.message))); }
+  else log("hls.js not available"); }
+document.getElementById("hls").onclick=()=>runHls(false);
+document.getElementById("hlsn").onclick=()=>runHls(true);
+document.getElementById("copy").onclick=async()=>{ try{ await navigator.clipboard.writeText(out.textContent); log("copied"); }catch(e){ log("select the text and copy manually"); } };
+</script>
+</body>
+</html>
