@@ -76,7 +76,7 @@
   </aside>
   <section class="stage">
     <div class="vwrap"><video id="v" controls autoplay playsinline></video><div id="msg">Open ⚙ Settings and add a playlist (M3U / M3U8 URL or file).</div></div>
-    <div class="info"><div class="t" id="title">–</div><div class="p" id="prog"></div></div>
+    <div class="info"><div class="t" id="title">–</div><div class="p" id="prog"></div><div class="p" id="dbg" style="font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace"></div></div>
   </section>
 </main>
 
@@ -267,7 +267,8 @@ function play(c, mode, tried, log){
   cur=c; S.last=c.url; save(); stop();
   const canProxy=!!S.proxy&&S.mode!=="never";
   const canDirect=!(location.protocol==="https:"&&/^http:/i.test(c.url)); // https pages can't load http streams directly
-  if(!mode) mode=(wantProxy(c.url)||(!canDirect&&canProxy))?"proxy":"direct";
+  if(!mode){ stallN=0; mode=(wantProxy(c.url)||(!canDirect&&canProxy))?"proxy":"direct"; }
+  lastMode=mode;
   tried=tried.concat(mode);
   const url=mode==="proxy"?proxied(c.url):c.url;
   msg(`Loading ${c.name} (${mode==="proxy"?"via proxy":"direct, no proxy"})…`); showInfo(); renderList(); favBtn();
@@ -287,7 +288,15 @@ function play(c, mode, tried, log){
   if(isHls && window.Hls && Hls.isSupported()){
     hls=new Hls({lowLatencyMode:false,maxBufferLength:30});
     hls.on(Hls.Events.MANIFEST_PARSED,()=>{msg("");v.play().catch(()=>{});});
-    hls.on(Hls.Events.ERROR,async (e,d)=>{ if(d.fatal && !done){ const txt=await describe(d); fail(txt); } });
+    const rec={net:0,media:0};
+    hls.on(Hls.Events.ERROR,async (e,d)=>{
+      dbg(`${d.fatal?"FATAL ":""}${d.type}/${d.details}${d.response&&d.response.code!==undefined?" HTTP "+d.response.code:""}`);
+      if(!d.fatal||done) return;
+      // Try to recover from transient problems before giving up.
+      if(d.type===Hls.ErrorTypes.NETWORK_ERROR && rec.net++<4 && d.details!=="manifestLoadError"){ dbg("network hiccup, restarting load ("+rec.net+"/4)"); hls.startLoad(); return; }
+      if(d.type===Hls.ErrorTypes.MEDIA_ERROR && rec.media++<3){ dbg("media error, recovering ("+rec.media+"/3)"); hls.recoverMediaError(); return; }
+      const txt=await describe(d); fail(txt);
+    });
     hls.loadSource(url); hls.attachMedia(v);
   } else {
     v.src=url; v.onloadeddata=()=>msg("");
@@ -295,7 +304,18 @@ function play(c, mode, tried, log){
     v.play().catch(()=>{});
   }
 }
-$("v").addEventListener("playing",()=>msg(""));
+let stallT=null, stallN=0, lastMode=null;
+function dbg(t){ const e=$("dbg"); if(e) e.textContent=new Date().toLocaleTimeString()+"  "+t; console.log("[tv]",t); }
+$("v").addEventListener("playing",()=>{ msg(""); clearTimeout(stallT); });
+$("v").addEventListener("waiting",()=>{
+  clearTimeout(stallT);
+  stallT=setTimeout(()=>{
+    const v=$("v");
+    if(cur && !v.paused && stallN<5){ stallN++; dbg(`stalled 15s, reloading stream (${stallN}/5)`); play(cur,lastMode,[],[]); }
+  },15000);
+});
+$("v").addEventListener("pause",()=>clearTimeout(stallT));
+$("v").addEventListener("ended",()=>{ if(cur){ dbg("stream ended, reconnecting"); play(cur,lastMode,[],[]); } });
 function step(d){
   if(!shown.length) return;
   let i=shown.findIndex(c=>cur&&c.url===cur.url); i=(i+d+shown.length)%shown.length; play(shown[i]);
