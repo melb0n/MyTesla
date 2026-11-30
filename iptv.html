@@ -157,6 +157,22 @@
   </section>
 </main>
 
+<dialog id="qrdlg">
+  <h3 id="qrtitle">Scan to import settings</h3>
+  <canvas id="qrc" width="320" height="320" style="width:100%;max-width:340px;display:block;margin:14px auto;background:#fff;border-radius:8px"></canvas>
+  <small id="qrnote" style="color:var(--muted);display:block;line-height:1.4">Open the camera on the other device and scan. It opens this page and asks before importing. This code contains your login, so don't share or screenshot it.</small>
+  <div id="qrstatus" style="margin-top:10px;font-weight:600"></div>
+  <small id="qrlink" style="color:var(--muted);display:block;margin-top:8px;word-break:break-all;user-select:text;-webkit-user-select:text"></small>
+  <div class="row"><button type="button" class="b ok" id="qrclose">Close</button></div>
+</dialog>
+
+<dialog id="impdlg">
+  <h3>Import settings?</h3>
+  <p id="imptxt" style="line-height:1.5;margin:10px 0;white-space:pre-line"></p>
+  <small style="color:var(--muted)">This replaces your current playlists, EPG and proxy settings. Only import links you created yourself.</small>
+  <div class="row"><button type="button" class="b" id="impno">Cancel</button><button type="button" class="b ok" id="impyes">Import</button></div>
+</dialog>
+
 <div id="guide-ov" hidden>
   <div class="gtop">
     <strong>TV Guide</strong>
@@ -194,6 +210,19 @@
       <option value="always">Always</option>
       <option value="never">Never</option>
     </select>
+    <label>Add settings from your phone</label>
+    <div class="row" style="justify-content:flex-start;margin-top:4px"><button type="button" class="b ok" id="pairbtn">📱 Show QR code to scan</button></div>
+    <small>Scan the code with your phone, type your IPTV details there, and they arrive here. Needs your Cloudflare Worker with pairing enabled (see proxy/README.md).</small>
+    <label for="site">Share these settings with another device</label>
+    <input id="site" type="url" placeholder="Address of this page, e.g. https://you.github.io/MyTesla/iptv.html">
+    <div class="row" style="justify-content:flex-start;margin-top:10px">
+      <button type="button" class="b" id="qrbtn">📱 Show QR code</button>
+      <button type="button" class="b" id="linkbtn">🔗 Copy link</button>
+    </div>
+    <small>The QR code and link contain your playlist login and proxy key, so keep them private. They are created in this browser and never uploaded.</small>
+    <label for="imp">Import from a link</label>
+    <input id="imp" type="text" placeholder="Paste a settings link here">
+    <div class="row" style="justify-content:flex-start;margin-top:10px"><button type="button" class="b" id="impbtn">Import</button></div>
     <label style="display:flex;gap:10px;align-items:center;margin-top:16px;color:var(--text)"><input type="checkbox" id="hevc" style="width:auto"> Hide 4K / HEVC channels (this browser can't play them)</label>
     <div class="row">
       <button type="button" class="b" id="clear">Clear data</button>
@@ -204,10 +233,11 @@
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script src="qrcode.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const KEY="myteslatv.iptv.v1";
-const S = Object.assign({playlists:[],epg:"",proxy:"",key:"",mode:"auto",favs:[],last:"",text:"",ui:"auto"}, (()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}})());
+const S = Object.assign({playlists:[],epg:"",proxy:"",key:"",mode:"auto",favs:[],last:"",text:"",ui:"auto",site:"",relay:""}, (()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}})());
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 let channels=[], shown=[], cur=null, hls=null, epg={}, triedProxy=false;
@@ -598,14 +628,14 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("guide-ov").hid
 /* ---------- settings dialog ---------- */
 const dlg=$("dlg"); let pendingText="";
 $("settings").onclick=()=>{
-  $("pl").value=S.playlists.join("\n"); $("epg").value=S.epg; $("proxy").value=S.proxy; $("key").value=S.key; $("mode").value=S.mode; $("hevc").checked=!!S.hideHevc; $("file").value=""; pendingText=S.text; dlg.showModal();
+  $("pl").value=S.playlists.join("\n"); $("epg").value=S.epg; $("proxy").value=S.proxy; $("key").value=S.key; $("mode").value=S.mode; $("hevc").checked=!!S.hideHevc; $("site").value=S.site||""; $("imp").value=""; $("file").value=""; pendingText=S.text; dlg.showModal();
 };
 $("cancel").onclick=()=>dlg.close();
 $("file").onchange=async e=>{const f=e.target.files[0]; if(f) pendingText=await f.text();};
 $("clear").onclick=()=>{ if(confirm("Remove playlists, EPG, proxy settings and favorites?")){ try{localStorage.removeItem(KEY)}catch(e){} location.reload(); } };
 $("form").onsubmit=()=>{
   S.playlists=$("pl").value.split(/\s+/).map(s=>s.trim()).filter(Boolean);
-  S.epg=$("epg").value.trim(); S.proxy=$("proxy").value.trim(); S.key=$("key").value; S.mode=$("mode").value; S.hideHevc=$("hevc").checked; S.text=pendingText;
+  S.epg=$("epg").value.trim(); S.proxy=$("proxy").value.trim(); S.key=$("key").value; S.mode=$("mode").value; S.hideHevc=$("hevc").checked; S.site=$("site").value.trim(); S.text=pendingText;
   save(); loadAll();
 };
 setInterval(()=>{renderList();showInfo();},60000);
@@ -638,6 +668,111 @@ document.addEventListener("keydown",e=>{
   else if(e.key==="f"||e.key==="F"){ $("fs").click(); }
   else if(e.key==="/"){ e.preventDefault(); $("q").focus(); }
 });
+/* ---------- share / import settings (QR code + link) ---------- */
+const b64u={
+  enc:o=>{ const bytes=new TextEncoder().encode(JSON.stringify(o)); let s=""; bytes.forEach(c=>s+=String.fromCharCode(c)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); },
+  dec:t=>{ t=t.replace(/-/g,"+").replace(/_/g,"/"); while(t.length%4) t+="="; const s=atob(t); return JSON.parse(new TextDecoder().decode(Uint8Array.from(s,c=>c.charCodeAt(0)))); }
+};
+function formConfig(){   // what is currently typed in the settings form (saved or not)
+  return {v:1, playlists:$("pl").value.split(/\s+/).map(s=>s.trim()).filter(Boolean), epg:$("epg").value.trim(),
+          proxy:$("proxy").value.trim(), key:$("key").value, mode:$("mode").value, hideHevc:$("hevc").checked, ui:S.ui};
+}
+function shareLink(){
+  let base=$("site").value.trim();
+  if(!base && /^https?:$/.test(location.protocol)) base=location.origin+location.pathname;
+  if(!base) return "";
+  return base.split("#")[0]+"#cfg="+b64u.enc(formConfig());
+}
+function drawQR(text){
+  const qr=qrcode(0,"L"); qr.addData(text,"Byte"); qr.make();
+  const n=qr.getModuleCount(), quiet=4, scale=Math.max(2,Math.floor(340/(n+2*quiet))), size=(n+2*quiet)*scale, c=$("qrc");
+  c.width=c.height=size; const x=c.getContext("2d");
+  x.fillStyle="#fff"; x.fillRect(0,0,size,size); x.fillStyle="#000";
+  for(let r=0;r<n;r++) for(let k=0;k<n;k++) if(qr.isDark(r,k)) x.fillRect((k+quiet)*scale,(r+quiet)*scale,scale,scale);
+}
+const needSite="Enter the address of this page first (the 'Share these settings' box), for example https://yourname.github.io/MyTesla/iptv.html";
+let pairAbort=true, pairGen=0;
+function showQR(link,title,note,status){
+  drawQR(link);
+  $("qrtitle").textContent=title; $("qrnote").textContent=note; $("qrstatus").textContent=status||""; $("qrlink").textContent=status?link.split("#")[0]:"";
+  if(!$("qrdlg").open) $("qrdlg").showModal();
+}
+$("qrbtn").onclick=()=>{
+  const link=shareLink(); if(!link){ alert(needSite); return; }
+  if(!formConfig().playlists.length && !confirm("There is no playlist in the form yet. Create the code anyway?")) return;
+  pairAbort=true;
+  try{ showQR(link,"Scan to import settings","Open the camera on the other device and scan. It opens this page and asks before importing. This code contains your login, so don't share or screenshot it."); }
+  catch(e){ alert("Couldn't make a QR code (the settings may be too long): "+e.message); }
+};
+$("qrclose").onclick=()=>$("qrdlg").close();
+$("qrdlg").addEventListener("close",()=>{ pairAbort=true; });
+
+/* ----- phone -> screen pairing through the Worker relay (end-to-end encrypted) ----- */
+const bytesB64={
+  enc:a=>{ let s=""; a.forEach(c=>s+=String.fromCharCode(c)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); },
+  dec:t=>{ t=t.replace(/-/g,"+").replace(/_/g,"/"); while(t.length%4) t+="="; const s=atob(t); return Uint8Array.from(s,c=>c.charCodeAt(0)); }
+};
+$("pairbtn").onclick=async()=>{
+  if(!window.isSecureContext||!(window.crypto&&crypto.subtle)){ alert("Pairing needs a secure (https) page."); return; }
+  let relay=($("proxy").value.trim()||S.relay||S.proxy||"").trim();
+  if(!relay) relay=(prompt("One-time setup: the address of your Cloudflare Worker, e.g. https://tesla-proxy.yourname.workers.dev")||"").trim();
+  relay=relay.replace(/\/+$/,"");
+  if(!/^https?:\/\//i.test(relay)){ if(relay) alert("The address must start with https://"); return; }
+  const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt","decrypt"]);
+  const raw=new Uint8Array(await crypto.subtle.exportKey("raw",key));
+  const id=bytesB64.enc(crypto.getRandomValues(new Uint8Array(16)));
+  const link=`${relay}/pair?id=${id}#k=${bytesB64.enc(raw)}`;
+  const gen=++pairGen; pairAbort=false;
+  showQR(link,"Scan with your phone","Scan this with your phone's camera, fill in your IPTV details on the page that opens, and tap Send. The details are encrypted on the phone.","Waiting for your phone…");
+  const until=Date.now()+10*60*1000; let fails=0;
+  while(!pairAbort && gen===pairGen && Date.now()<until){
+    await new Promise(r=>setTimeout(r,2000)); if(pairAbort||gen!==pairGen) break;
+    try{
+      const r=await fetch(`${relay}/pair/${id}`,{cache:"no-store"});
+      if(r.status===204){ fails=0; continue; }
+      if(r.status===501){ $("qrstatus").textContent=(await r.text()); return; }
+      if(!r.ok){ $("qrstatus").textContent="Relay error "+r.status; continue; }
+      const {iv,ct}=await r.json();
+      const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytesB64.dec(iv)},key,bytesB64.dec(ct));
+      const cfg=JSON.parse(new TextDecoder().decode(plain));
+      S.relay=relay; save(); pairAbort=true;
+      $("qrdlg").close(); $("dlg").close();
+      askImport(cfg); return;
+    }catch(e){ fails++; $("qrstatus").textContent=fails>2?"Can't reach the Worker ("+(e&&e.message||e)+"). Retrying…":"Waiting for your phone…"; }
+  }
+  if(!pairAbort && gen===pairGen){ $("qrstatus").textContent="Timed out. Close this and try again."; }
+};
+$("linkbtn").onclick=async()=>{
+  const link=shareLink(); if(!link){ alert(needSite); return; }
+  try{ await navigator.clipboard.writeText(link); $("linkbtn").textContent="Copied ✓"; }catch(e){ prompt("Copy this link:",link); }
+  setTimeout(()=>$("linkbtn").textContent="🔗 Copy link",2500);
+};
+function parseImport(str){ const m=String(str).match(/cfg=([A-Za-z0-9_-]+)/); return b64u.dec(m?m[1]:String(str).trim()); }
+function hostOf(u){ try{ return new URL(u).host; }catch(e){ return "(invalid address)"; } }
+function askImport(c, after){
+  if(!c||c.v!==1) throw new Error("this is not a valid settings link");
+  const lines=[`Playlists: ${(c.playlists||[]).length?(c.playlists||[]).map(hostOf).join(", "):"none"}`,
+    `Guide (EPG): ${c.epg?hostOf(c.epg):"auto / none"}`, `Proxy: ${c.proxy?hostOf(c.proxy)+(c.key?" (with key)":""):"none"}`, `Layout: ${c.ui||"auto"}`];
+  $("imptxt").textContent=lines.join("\n");
+  $("impyes").onclick=()=>{ $("impdlg").close(); applyImport(c); after&&after(); };
+  $("impno").onclick=()=>{ $("impdlg").close(); after&&after(); };
+  $("impdlg").showModal();
+}
+function applyImport(c){
+  const url=x=>/^https?:\/\//i.test(x||"")?x:"";
+  S.playlists=(Array.isArray(c.playlists)?c.playlists:[]).filter(url); S.epg=url(c.epg); S.proxy=url(c.proxy); S.key=String(c.key||"");
+  S.mode=["auto","always","never"].includes(c.mode)?c.mode:"auto"; S.hideHevc=!!c.hideHevc; if(c.ui==="car"||c.ui==="desktop") S.ui=c.ui; S.text="";
+  save(); applyUI(); loadAll();
+}
+$("impbtn").onclick=()=>{
+  try{ const c=parseImport($("imp").value); $("dlg").close(); askImport(c); }catch(e){ alert("Couldn't read that: "+e.message); }
+};
+function checkHash(){
+  if(!/^#cfg=/.test(location.hash)) return;
+  const clean=()=>{ try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} };
+  try{ askImport(parseImport(location.hash), clean); }catch(e){ clean(); msg("That settings link is invalid: "+e.message,true); }
+}
+checkHash();
 applyUI();
 loadAll();
 </script>

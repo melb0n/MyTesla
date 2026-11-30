@@ -1,3 +1,10 @@
 name = "tesla-proxy"
 main = "worker.js"
 compatibility_date = "2024-11-01"
+
+# Phone -> car pairing needs a KV namespace. Create one with:
+#   npx wrangler kv namespace create PAIR
+# then uncomment and paste the id it prints:
+# [[kv_namespaces]]
+# binding = "PAIR"
+# id = "<your-namespace-id>"
