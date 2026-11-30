@@ -135,6 +135,7 @@
     <button class="b" id="settings">⚙ Settings</button>
     <button class="b" id="ui" title="Switch between car and desktop layout"></button>
     <button class="b" id="logbtn" title="Show playback log">🐞 Log</button>
+    <button class="b" id="testbtn" title="Play a public test video to check your browser">🧪 Test</button>
   </div>
 </header>
 
@@ -477,6 +478,8 @@ $("v").addEventListener("pause",()=>{
     setTimeout(()=>v.play().catch(e=>lg("resume failed: "+(e&&e.name)+" "+(e&&e.message))),300);
   }
 });
+// Public HLS test stream (Mux demo): plays through the same player code, without your provider or proxy.
+$("testbtn").onclick=()=>{ $("dlogw").hidden=false; play({name:"Test stream (public demo)",url:"https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",group:"test",id:"",logo:""}); };
 $("logbtn").onclick=()=>{ const w=$("dlogw"); w.hidden=!w.hidden; if(!w.hidden){ $("dlog").textContent=LOG.join("\n"); $("dlog").scrollTop=$("dlog").scrollHeight; } };
 $("logcopy").onclick=async()=>{
   const txt=LOG.join("\n");
