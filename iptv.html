@@ -39,6 +39,8 @@
   #msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ddd;font-size:18px;pointer-events:none;white-space:pre-line}
   #msg.err{pointer-events:auto;user-select:text;-webkit-user-select:text;font-size:14px;text-align:left;align-content:center;justify-items:start;overflow:auto;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace}
   [hidden]{display:none!important}
+  #dlogw{background:var(--card);border-radius:14px;padding:10px}
+  #dlog{font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:var(--text);user-select:text;-webkit-user-select:text}
   #guide-ov{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column}
   .gtop{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
   .gtop strong{font-size:20px;margin-right:6px}
@@ -132,6 +134,7 @@
     <button class="b" id="fs">⛶ Full</button>
     <button class="b" id="settings">⚙ Settings</button>
     <button class="b" id="ui" title="Switch between car and desktop layout"></button>
+    <button class="b" id="logbtn" title="Show playback log">🐞 Log</button>
   </div>
 </header>
 
@@ -146,6 +149,10 @@
   <section class="stage">
     <div class="vwrap"><video id="v" controls autoplay playsinline></video><div id="msg">Open ⚙ Settings and add a playlist (M3U / M3U8 URL or file).</div></div>
     <div class="info"><div class="t" id="title">–</div><div class="p" id="prog"></div><div class="p" id="dbg" style="font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace"></div></div>
+    <div id="dlogw" hidden>
+      <div class="ctrl" style="margin-bottom:8px"><button class="b" id="logcopy">Copy log</button><button class="b" id="logclear">Clear</button></div>
+      <pre id="dlog"></pre>
+    </div>
   </section>
 </main>
 
@@ -412,7 +419,14 @@ function play(c, mode, tried, log){
       manifestLoadingMaxRetry:4, levelLoadingMaxRetry:6, fragLoadingMaxRetry:6,
       fragLoadingRetryDelay:500, startFragPrefetch:true
     });
-    hls.on(Hls.Events.MANIFEST_PARSED,()=>{msg("");v.play().catch(()=>{});});
+    hls.on(Hls.Events.MANIFEST_PARSED,(e,d)=>{
+      lg("manifest parsed: "+d.levels.map(l=>`${l.width||"?"}x${l.height||"?"} ${Math.round((l.bitrate||0)/1000)}kbps ${[l.videoCodec,l.audioCodec].filter(Boolean).join("+")||"codecs unknown"}`).join(" | "));
+      msg(""); v.play().catch(()=>{});
+    });
+    hls.on(Hls.Events.LEVEL_LOADED,(e,d)=>{ const x=d.details; lg(`playlist: ${x.fragments.length} segs, live=${x.live}, target ${x.targetduration}s, seq ${x.startSN}-${x.endSN}`); });
+    hls.on(Hls.Events.FRAG_LOADED,(e,d)=>{ const s=d.stats||{}, ms=Math.round((s.loading&&s.loading.end-s.loading.start)||0), kb=Math.round((s.total||s.loaded||0)/1024);
+      lg(`seg ${d.frag.sn}: ${d.frag.duration.toFixed(1)}s of video, downloaded in ${ms}ms, ${kb}KB${ms>d.frag.duration*1000?"  <-- SLOWER THAN REAL TIME":""}`); });
+    hls.on(Hls.Events.FRAG_PARSING_INIT_SEGMENT,(e,d)=>{ lg("tracks: "+Object.keys(d.tracks||{}).map(k=>`${k}=${(d.tracks[k]&&d.tracks[k].container)||""};codec=${(d.tracks[k]&&d.tracks[k].codec)||"?"}`).join(", ")); });
     const rec={net:0,media:0};
     hls.on(Hls.Events.ERROR,async (e,d)=>{
       dbg(`${d.fatal?"FATAL ":""}${d.type}/${d.details}${d.response&&d.response.code!==undefined?" HTTP "+d.response.code:""}`);
@@ -431,7 +445,26 @@ function play(c, mode, tried, log){
   }
 }
 let stallT=null, stallN=0, lastMode=null;
-function dbg(t){ const e=$("dbg"); if(e) e.textContent=new Date().toLocaleTimeString()+"  "+t; console.log("[tv]",t); }
+const LOG=[];
+function bufAhead(){ const v=$("v"); try{ const b=v.buffered; for(let i=0;i<b.length;i++) if(v.currentTime>=b.start(i)-0.2&&v.currentTime<=b.end(i)+0.2) return (b.end(i)-v.currentTime).toFixed(1); }catch(e){} return "0.0"; }
+function lg(t){   // log only (high-frequency events)
+  const v=$("v");
+  LOG.push(`${(performance.now()/1000).toFixed(1)}s [pos=${v.currentTime.toFixed(1)} buf=${bufAhead()}s${v.paused?" PAUSED":""}] ${t}`);
+  if(LOG.length>400) LOG.shift();
+  const w=$("dlogw"); if(w&&!w.hidden){ const p=$("dlog"); p.textContent=LOG.join("\n"); p.scrollTop=p.scrollHeight; }
+}
+function dbg(t){ lg(t); const e=$("dbg"); if(e) e.textContent=new Date().toLocaleTimeString()+"  "+t; console.log("[tv]",t); }
+["play","pause","waiting","stalled","canplay","seeking","seeked","ended","emptied","error"].forEach(ev=>$("v").addEventListener(ev,()=>{
+  const v=$("v"); lg("video: "+ev+(ev==="error"&&v.error?` code=${v.error.code} ${v.error.message||""}`:""));
+}));
+$("logbtn").onclick=()=>{ const w=$("dlogw"); w.hidden=!w.hidden; if(!w.hidden){ $("dlog").textContent=LOG.join("\n"); $("dlog").scrollTop=$("dlog").scrollHeight; } };
+$("logcopy").onclick=async()=>{
+  const txt=LOG.join("\n");
+  try{ await navigator.clipboard.writeText(txt); $("logcopy").textContent="Copied ✓"; }
+  catch(e){ const r=document.createRange(); r.selectNodeContents($("dlog")); const s=getSelection(); s.removeAllRanges(); s.addRange(r); $("logcopy").textContent="Selected – press Ctrl+C"; }
+  setTimeout(()=>$("logcopy").textContent="Copy log",2500);
+};
+$("logclear").onclick=()=>{ LOG.length=0; $("dlog").textContent=""; };
 $("v").addEventListener("playing",()=>{ msg(""); clearTimeout(stallT); });
 $("v").addEventListener("waiting",()=>{
   clearTimeout(stallT);
