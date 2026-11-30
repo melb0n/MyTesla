@@ -37,6 +37,7 @@
   .vwrap{position:relative;background:#000;border-radius:14px;overflow:hidden;flex:1;min-height:200px}
   video{width:100%;height:100%;background:#000}
   #msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ddd;font-size:18px;pointer-events:none;white-space:pre-line}
+  #msg.err{pointer-events:auto;user-select:text;-webkit-user-select:text;font-size:14px;text-align:left;align-content:center;justify-items:start;overflow:auto;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace}
   .info{background:var(--card);border-radius:14px;padding:12px 16px}
   .info .t{font-size:20px;font-weight:700}
   .info .p{color:var(--muted);margin-top:4px;font-size:15px}
@@ -229,27 +230,68 @@ function showInfo(){
   const {now,next}=nowNext(cur);
   $("prog").textContent = now ? `Now: ${now.t} (${hm(now.st)}–${hm(now.en)})`+(next?`   ·   Next: ${next.t} at ${hm(next.st)}`:"") : (next?`Next: ${next.t} at ${hm(next.st)}`:cur.group||"");
 }
-function msg(t){ $("msg").textContent=t||""; $("msg").style.display=t?"grid":"none"; }
+function msg(t,err){ const m=$("msg"); m.textContent=t||""; m.style.display=t?"grid":"none"; m.classList.toggle("err",!!err); }
 
 /* ---------- playback ---------- */
 function stop(){ if(hls){hls.destroy();hls=null;} const v=$("v"); v.removeAttribute("src"); v.load(); }
-function play(c, viaProxy){
-  cur=c; S.last=c.url; save(); triedProxy=!!viaProxy; stop();
-  const url = (viaProxy||wantProxy(c.url)) ? proxied(c.url) : c.url;
-  if(viaProxy||wantProxy(c.url)) triedProxy=true;
-  msg("Loading "+c.name+"…"); showInfo(); renderList(); favBtn();
+/* Build a human-readable error report for an hls.js error. */
+async function describe(d){
+  const p=[`${d.type||"error"} / ${d.details||"unknown"}`];
+  if(d.response&&d.response.code!==undefined) p.push("HTTP "+d.response.code+(d.response.text?" "+String(d.response.text).slice(0,80):""));
+  if(d.reason) p.push(String(d.reason).slice(0,120));
+  if(d.error&&d.error.message) p.push(d.error.message.slice(0,120));
+  let hevc=false;
+  if(hls&&hls.levels&&hls.levels.length){
+    const cs=[...new Set(hls.levels.map(l=>[l.videoCodec,l.audioCodec].filter(Boolean).join("+")))].filter(Boolean);
+    if(cs.length) p.push("codecs: "+cs.join(" | "));
+    hevc=hls.levels.some(l=>/hvc1|hev1|hevc/i.test(l.videoCodec||""));
+    const hs=[...new Set(hls.levels.map(l=>l.height).filter(Boolean))];
+    if(hs.length) p.push("resolution: "+hs.join("/")+"p");
+  }
+  if(hevc) p.push("HEVC (H.265) is probably not supported by this browser");
+  const fu=(d.frag&&d.frag.url)||(d.details==="fragParsingError"&&d.url);
+  if(d.details==="fragParsingError"&&fu){
+    try{
+      const r=await fetch(fu,{headers:{Range:"bytes=0-255"}});
+      const b=new Uint8Array(await r.arrayBuffer());
+      const txt=[...b.slice(0,60)].map(x=>x>=32&&x<127?String.fromCharCode(x):".").join("");
+      p.push(`segment: HTTP ${r.status}, ${r.headers.get("content-type")||"no content-type"}, ${b.length} bytes, first byte 0x${(b[0]||0).toString(16)}${b[0]===0x47?" (valid MPEG-TS)":" (NOT MPEG-TS: provider may be returning an error/HTML page)"}, text: "${txt}"`);
+    }catch(e){ p.push("segment probe failed: "+e.message); }
+  }
+  return p.join("\n   ");
+}
+
+/* mode: "proxy" | "direct". On failure the other mode is tried once, then a full report is shown. */
+function play(c, mode, tried, log){
+  tried=tried||[]; log=log||[];
+  cur=c; S.last=c.url; save(); stop();
+  const canProxy=!!S.proxy&&S.mode!=="never";
+  const canDirect=!(location.protocol==="https:"&&/^http:/i.test(c.url)); // https pages can't load http streams directly
+  if(!mode) mode=(wantProxy(c.url)||(!canDirect&&canProxy))?"proxy":"direct";
+  tried=tried.concat(mode);
+  const url=mode==="proxy"?proxied(c.url):c.url;
+  msg(`Loading ${c.name} (${mode==="proxy"?"via proxy":"direct, no proxy"})…`); showInfo(); renderList(); favBtn();
   const v=$("v"), isHls=/\.m3u8(\?|$)/i.test(c.url)||!/\.(mp4|webm|mkv|ogg)(\?|$)/i.test(c.url);
-  const fail=why=>{
-    if(!triedProxy&&S.proxy&&S.mode!=="never"){ msg("Retrying via proxy…"); return play(c,true); }
-    msg("Can't play this channel.\n"+why);
+  let done=false;
+  const fail=async detail=>{
+    if(done) return; done=true;
+    log.push(`[${mode==="proxy"?"via proxy":"direct"}] ${detail}`);
+    const alt=mode==="proxy"?"direct":"proxy";
+    if(!tried.includes(alt)&&(alt==="proxy"?canProxy:canDirect)){
+      msg(`Failed ${mode==="proxy"?"via proxy":"direct"}. Retrying ${alt==="proxy"?"via proxy":"without proxy"}…\n${detail}`,true);
+      return play(c,alt,tried,log);
+    }
+    if(!canDirect&&mode==="proxy") log.push("[direct] skipped: this page is https and the stream is http (blocked as mixed content)");
+    msg("Can't play "+c.name+".\n\n"+log.join("\n")+"\n\nStream: "+c.url.replace(/(username|password)=[^&]*/gi,"$1=***"),true);
   };
   if(isHls && window.Hls && Hls.isSupported()){
     hls=new Hls({lowLatencyMode:false,maxBufferLength:30});
     hls.on(Hls.Events.MANIFEST_PARSED,()=>{msg("");v.play().catch(()=>{});});
-    hls.on(Hls.Events.ERROR,(e,d)=>{ if(d.fatal) fail(d.details||"stream error"); });
+    hls.on(Hls.Events.ERROR,async (e,d)=>{ if(d.fatal && !done){ const txt=await describe(d); fail(txt); } });
     hls.loadSource(url); hls.attachMedia(v);
   } else {
-    v.src=url; v.onloadeddata=()=>msg(""); v.onerror=()=>fail("Unsupported format or blocked by the server.");
+    v.src=url; v.onloadeddata=()=>msg("");
+    v.onerror=()=>fail("native player error"+(v.error?` (code ${v.error.code}${v.error.message?": "+v.error.message:""})`:"")+" – unsupported format or blocked by the server");
     v.play().catch(()=>{});
   }
 }
