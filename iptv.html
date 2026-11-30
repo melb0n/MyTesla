@@ -49,7 +49,7 @@
   .g{position:relative}
   .gh,.gr{display:flex}
   .gh{position:sticky;top:0;z-index:4;background:var(--card);border-bottom:1px solid var(--bg)}
-  .gcorner,.gc{width:170px;flex:none;position:sticky;left:0;z-index:3;background:var(--card);border-right:1px solid var(--bg)}
+  .gcorner,.gc{width:var(--gcw,170px);flex:none;position:sticky;left:0;z-index:3;background:var(--card);border-right:1px solid var(--bg)}
   .gcorner{height:34px}
   .gc{display:flex;align-items:center;gap:8px;padding:6px 8px;cursor:pointer;height:58px;font-size:14px;font-weight:600;overflow:hidden}
   .gc:hover{background:var(--hover)}
@@ -71,6 +71,40 @@
   #ginfo .gi{flex:1;min-width:0}
   #ginfo .t{font-size:18px;font-weight:700}
   #ginfo .p{color:var(--muted);font-size:14px;margin-top:4px;max-height:3.9em;overflow:auto}
+  /* ===== Car interface: big touch targets, larger type, wider channel cards ===== */
+  body.car header{padding:14px 18px}
+  body.car header h1{font-size:28px}
+  body.car header a.home{font-size:24px;padding:14px 22px}
+  body.car .b{padding:16px 26px;font-size:21px;border-radius:14px;min-height:62px}
+  body.car main{grid-template-columns:minmax(400px,38%) 1fr;gap:16px;padding:0 18px 18px}
+  body.car .tools{padding:14px;gap:12px}
+  body.car .tools input,body.car .tools select{padding:16px;font-size:21px;border-radius:12px}
+  body.car .ch{min-height:96px;padding:12px 16px;gap:16px}
+  body.car .logo{width:66px;height:66px;font-size:26px;border-radius:12px}
+  body.car .nm{font-size:25px}
+  body.car .now{font-size:17px;margin-top:2px}
+  body.car .star{font-size:38px;padding:12px}
+  body.car .info{padding:16px 20px}
+  body.car .info .t{font-size:28px}
+  body.car .info .p{font-size:19px}
+  body.car #msg{font-size:22px}
+  body.car #msg.err{font-size:16px}
+  body.car .gtop{padding:14px 18px;gap:14px}
+  body.car .gtop strong{font-size:26px}
+  body.car .gtop input[type=search],body.car .gtop select{font-size:20px;padding:14px}
+  body.car .gtop label,body.car #gcount{font-size:17px}
+  body.car .gcorner,body.car .gth{height:46px}
+  body.car .tick{font-size:17px;padding:13px 8px}
+  body.car .gc{height:88px;font-size:19px;gap:12px}
+  body.car .gc img{width:52px;height:52px}
+  body.car .gt{height:88px}
+  body.car .gp{font-size:16px;padding:8px 12px;border-radius:12px}
+  body.car .gp b{font-size:20px}
+  body.car .gnone{font-size:16px}
+  body.car #ginfo{min-height:110px;padding:16px 20px}
+  body.car #ginfo .t{font-size:26px}
+  body.car #ginfo .p{font-size:18px;max-height:4.2em}
+  @media (max-width:760px){body.car main{grid-template-columns:1fr}}
   .info{background:var(--card);border-radius:14px;padding:12px 16px}
   .info .t{font-size:20px;font-weight:700}
   .info .p{color:var(--muted);margin-top:4px;font-size:15px}
@@ -97,6 +131,7 @@
     <button class="b" id="fav">★ Favorite</button>
     <button class="b" id="fs">⛶ Full</button>
     <button class="b" id="settings">⚙ Settings</button>
+    <button class="b" id="ui" title="Switch between car and desktop layout"></button>
   </div>
 </header>
 
@@ -163,7 +198,7 @@
 <script>
 const $=id=>document.getElementById(id);
 const KEY="myteslatv.iptv.v1";
-const S = Object.assign({playlists:[],epg:"",proxy:"",key:"",mode:"auto",favs:[],last:"",text:""}, (()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}})());
+const S = Object.assign({playlists:[],epg:"",proxy:"",key:"",mode:"auto",favs:[],last:"",text:"",ui:"auto"}, (()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}})());
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 let channels=[], shown=[], cur=null, hls=null, epg={}, triedProxy=false;
@@ -430,7 +465,7 @@ async function loadAll(){
 }
 
 /* ---------- TV guide ---------- */
-const PPM=4, HOURS=8;           // pixels per minute, hours shown
+let PPM=4, GCW=170; const HOURS=8;   // pixels per minute, channel column width, hours shown
 let gSel=null, gT0=0;
 function openGuide(){
   const sel=$("gg"); sel.innerHTML=$("grp").innerHTML; sel.value=$("grp").value;
@@ -457,7 +492,7 @@ function renderGuide(scrollNow){
   if(!channels.length){ body.innerHTML='<div class="gmsg">Load a playlist first (⚙ Settings).</div>'; return; }
   if(!Object.keys(epg).length){ body.innerHTML='<div class="gmsg">No guide data loaded yet.<br>Add an EPG (XMLTV) URL in ⚙ Settings, or leave it empty for Xtream-style playlists to auto-detect. The status line on the main page shows loading progress or errors.</div>'; return; }
   if(!rows.length){ body.innerHTML='<div class="gmsg">No channels with guide data here. Untick “Only channels with guide data” to list all channels, or choose another group.</div>'; return; }
-  const grid=document.createElement("div"); grid.className="g"; grid.style.width=(170+W)+"px";
+  const grid=document.createElement("div"); grid.className="g"; grid.style.width=(GCW+W)+"px";
   // time header
   const gh=document.createElement("div"); gh.className="gh";
   const corner=document.createElement("div"); corner.className="gcorner";
@@ -489,7 +524,7 @@ function renderGuide(scrollNow){
     r.append(cc,tr); frag.append(r);
   });
   grid.append(frag);
-  const nl=document.createElement("div"); nl.className="gnow"; nl.style.left=(170+(now-T0)/60000*PPM)+"px"; grid.append(nl);
+  const nl=document.createElement("div"); nl.className="gnow"; nl.style.left=(GCW+(now-T0)/60000*PPM)+"px"; grid.append(nl);
   body.append(grid);
   if(scrollNow) scrollToNow(); else { body.scrollLeft=keepL; body.scrollTop=keepT; }
 }
@@ -511,6 +546,36 @@ $("form").onsubmit=()=>{
   save(); loadAll();
 };
 setInterval(()=>{renderList();showInfo();},60000);
+
+/* ---------- car / desktop interface ---------- */
+// Order of precedence: ?ui=car|desktop in the URL, the saved choice, then auto-detect (Tesla browser => car).
+function uiMode(){
+  const q=new URLSearchParams(location.search).get("ui");
+  if(q==="car"||q==="desktop") return q;
+  if(S.ui==="car"||S.ui==="desktop") return S.ui;
+  return /Tesla|QtCarBrowser/i.test(navigator.userAgent)?"car":"desktop";
+}
+function applyUI(){
+  const car=uiMode()==="car";
+  document.body.classList.toggle("car",car);
+  GCW=car?220:170; PPM=car?6:4;
+  document.documentElement.style.setProperty("--gcw",GCW+"px");
+  $("ui").textContent=car?"🖥 Desktop view":"🚗 Car view";
+  if(!$("guide-ov").hidden) renderGuide(false);
+}
+$("ui").onclick=()=>{
+  S.ui=uiMode()==="car"?"desktop":"car"; save();
+  try{ const u=new URL(location.href); if(u.searchParams.has("ui")){u.searchParams.delete("ui"); history.replaceState(null,"",u);} }catch(e){}
+  applyUI();
+};
+// Desktop keyboard shortcuts: G guide, F fullscreen, / search
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA"||e.target.tagName==="SELECT"||e.ctrlKey||e.metaKey||e.altKey) return;
+  if(e.key==="g"||e.key==="G"){ $("guide-ov").hidden?openGuide():closeGuide(); }
+  else if(e.key==="f"||e.key==="F"){ $("fs").click(); }
+  else if(e.key==="/"){ e.preventDefault(); $("q").focus(); }
+});
+applyUI();
 loadAll();
 </script>
 </body>
